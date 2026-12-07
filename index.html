@@ -107,7 +107,15 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{width:100%;min-h
 <label for="dm">업무 분야</label><input id="dm">
 <label for="gl">용어집 <small>(한 줄에 하나: 내 언어 용어=상대 언어 용어)</small></label><textarea id="gl" placeholder="납기=delivery date&#10;청소로봇=cleaning robot"></textarea>
 <label for="cx">문맥 유지 턴 수</label><input id="cx" type="number" min="0" max="12"></section>
-<section class="sec"><h3>음성</h3><label class="ck"><input id="sp" type="checkbox"> 내 발화 번역을 음성으로 읽기 <small>(검증 경고 시 보류)</small></label></section>
+<section class="sec"><h3>음성 (원어민 발음)</h3>
+<label for="sp">자동 읽기</label><select id="sp"><option value="off">끄기</option><option value="me">내 발화 번역만 (상대에게 들려주기)</option><option value="peer">상대 발화 번역만 (나에게 들려주기)</option><option value="both">모두</option></select>
+<label for="te">음성 엔진</label><select id="te"><option value="auto">자동 (Gemini 고품질 → 실패 시 기기 음성)</option><option value="gemini">Gemini 음성만</option><option value="device">기기 음성만</option></select>
+<label for="tv">목소리 (Gemini)</label><select id="tv"><option value="Kore">Kore — 단단함</option><option value="Charon">Charon — 정보 전달형</option><option value="Aoede">Aoede — 산뜻함</option><option value="Puck">Puck — 경쾌함</option><option value="Zephyr">Zephyr — 밝음</option><option value="Sulafat">Sulafat — 따뜻함</option><option value="Orus">Orus — 단호함</option><option value="Leda">Leda — 젊음</option></select>
+<label for="ts">말하기 스타일</label><select id="ts"><option value="business">정중한 비즈니스</option><option value="friendly">자연스러운 대화</option></select>
+<label for="tp">속도</label><select id="tp"><option value="slow">느리게</option><option value="normal">보통</option><option value="fast">빠르게</option></select>
+<label for="tmd">음성 모델 <small>(Gemini TTS)</small></label><input id="tmd" list="tml" autocapitalize="off"><datalist id="tml"><option value="gemini-2.5-flash-preview-tts"><option value="gemini-2.5-pro-preview-tts"></datalist>
+<div class="row"><button type="button" id="tpv">🔊 음성 미리듣기 (상대 언어)</button></div>
+<p class="note">Gemini 음성은 번역문 텍스트가 Google로 전송되며, 번역과 별개로 Gemini API 키·한도가 적용됩니다. 스피커 볼륨이 작으면 이어폰을 사용하세요.</p></section>
 <section class="sec"><h3>데이터·보안</h3><p class="note">API 키는 이 기기 브라우저에만 저장되며 번역 요청 시 API 주소로만 전송됩니다. 키를 GitHub 저장소에 올리지 마세요. 공용 기기에서는 “키 기억”을 끄세요. 대화는 저장하지 않으며 ⬇로 내보낼 수 있습니다.</p>
 <button type="button" id="cl">대화 지우기</button></section>
 <div class="da"><button value="x">닫기</button><button class="p" value="ok" id="sv">저장</button></div>
@@ -119,10 +127,11 @@ const h=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Objec
 const LG={ko:['한국어','ko-KR','Korean'],en:['English','en-US','English'],ja:['日本語','ja-JP','Japanese'],zh:['中文','zh-CN','Chinese'],vi:['Tiếng Việt','vi-VN','Vietnamese'],th:['ไทย','th-TH','Thai'],es:['Español','es-ES','Spanish'],de:['Deutsch','de-DE','German'],fr:['Français','fr-FR','French'],id:['Indonesia','id-ID','Indonesian']};
 const TONE={formal:'Formal business register: polished, courteous, executive-meeting appropriate (Korean: 합니다/하십시오체; English: professional, no slang).',neutral:'Polite but natural conversational business register.',technical:'Precise technical register for engineering/R&D discussions; keep terminology exact.'};
 const sto=(w,k,v)=>{try{if(v===undefined)return w.getItem(k);v===null?w.removeItem(k):w.setItem(k,v)}catch{}};
-let S={my:'ko',peer:'en',tone:'formal',domain:'General business meeting',prov:'gemini',model:'gemini-2.5-flash',base:'https://generativelanguage.googleapis.com',gloss:'',ctx:6,speak:false,rk:false,fs:20};
+let S={my:'ko',peer:'en',tone:'formal',domain:'General business meeting',prov:'gemini',model:'gemini-2.5-flash',base:'https://generativelanguage.googleapis.com',gloss:'',ctx:6,speak:'off',engine:'auto',voice:'Kore',ttsModel:'gemini-2.5-flash-preview-tts',pace:'normal',style:'business',rk:false,fs:20};
 const DEF={gemini:{base:'https://generativelanguage.googleapis.com',model:'gemini-2.5-flash',list:['gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.5-pro']},claude:{base:'https://api.anthropic.com',model:'claude-haiku-5-5',list:['claude-haiku-5-5','claude-sonnet-5-5']}};
 try{Object.assign(S,JSON.parse(sto(localStorage,'ri:s')||'{}'))}catch{}
 if(S.prov==='gemini'){if(/^claude/.test(S.model))S.model=DEF.gemini.model;if(/anthropic/.test(S.base))S.base=DEF.gemini.base}   // 이전 버전(Claude) 설정 이관
+if(S.speak===true)S.speak='me';if(!S.speak)S.speak='off';   // 이전 버전(체크박스) 설정 이관
 const saveS=()=>sto(localStorage,'ri:s',JSON.stringify(S));
 const KN=p=>'ri:k:'+p,keyOf=p=>sto(sessionStorage,KN(p))||sto(localStorage,KN(p))||'',getKey=()=>keyOf(S.prov);
 let turns=[],hist=[],useTemp=true,rec=null,active=null,muted=false,wl=null,liveEl=null;
@@ -211,11 +220,55 @@ function bubble(t){$('#em')&&$('#em').remove();const sl=t.who==='me'?S.my:S.peer
  const ib=(l,ic,f)=>h('button',{class:'ib','aria-label':l,title:l,onclick:f},ic);
  const el=h('article',{class:'b '+t.who},h('div',{class:'who'},h('span',{},t.who==='me'?'나':'상대'),h('span',{class:'dir'},`${LG[sl][0]} → ${LG[tl][0]}`)),
   h('div',{class:'tgt pend',lang:tl}),h('div',{class:'src',lang:sl}),h('div',{class:'wn',role:'note'}),
-  h('div',{class:'meta'},h('span',{class:'mt'}),ib('번역 읽기','🔊',()=>speak(t.tgt,tl)),ib('번역 복사','⧉',()=>copy(t.tgt)),h('button',{class:'ib rt',hidden:true,onclick:()=>interpret(t.who,t.src,t.conf,t,el)},'↻ 다시 시도')));
+  h('div',{class:'meta'},h('span',{class:'mt'}),ib('번역 읽기/중지','🔊',()=>speaking?stopSpeak():speak(t.tgt,tl)),ib('번역 복사','⧉',()=>copy(t.tgt)),h('button',{class:'ib rt',hidden:true,onclick:()=>interpret(t.who,t.src,t.conf,t,el)},'↻ 다시 시도')));
  liveEl?log.insertBefore(el,liveEl):log.append(el);return el}
 function showLive(who,text){if(!text){liveEl&&liveEl.remove();liveEl=null;return}
  if(!liveEl){$('#em')&&$('#em').remove();liveEl=h('div',{class:'b live '+who});log.append(liveEl)}liveEl.textContent=text;log.scrollTop=log.scrollHeight}
-function speak(text,lang){if(!window.speechSynthesis||!text)return;const u=new SpeechSynthesisUtterance(text);u.lang=LG[lang][1];muted=true;u.onend=u.onerror=()=>setTimeout(()=>muted=false,700);speechSynthesis.cancel();speechSynthesis.speak(u)}
+/* ---------- 원어민 수준 음성 출력: Gemini TTS(다국어 신경망 음성) → 실패 시 기기 최적 음성 ---------- */
+let pctx=null,curSrc=null,ttsGen=0,speaking=false;const TC=new Map();
+const ACC={ko:'standard Seoul Korean',en:'General American English',ja:'standard Tokyo Japanese',zh:'standard Mandarin (Putonghua)',vi:'standard Vietnamese',th:'standard Central Thai',es:'neutral Latin American Spanish',de:'standard High German',fr:'standard Parisian French',id:'standard Indonesian'};
+const STY={business:'a clear, calm and courteous professional business tone',friendly:'a natural, warm, conversational tone'},PACE={slow:'slightly slower than normal',normal:'a natural moderate pace',fast:'slightly faster than normal'};
+const SAMPLE={ko:'안녕하세요. 납기는 3월 5일, 금액은 삼천오백만 원입니다.',en:'Hello. The delivery date is March 5th, and the amount is thirty-five million won.',ja:'こんにちは。納期は3月5日、金額は3,500万ウォンです。',zh:'您好。交货日期是3月5日，金额为3500万韩元。',vi:'Xin chào. Ngày giao hàng là 5 tháng 3, số tiền là 35 triệu won.',th:'สวัสดีครับ กำหนดส่งมอบคือวันที่ 5 มีนาคม ยอดเงิน 35 ล้านวอน',es:'Hola. La fecha de entrega es el 5 de marzo y el importe es de treinta y cinco millones de wones.',de:'Guten Tag. Der Liefertermin ist der 5. März, der Betrag beträgt fünfunddreißig Millionen Won.',fr:'Bonjour. La date de livraison est le 5 mars, et le montant est de trente-cinq millions de wons.',id:'Halo. Tanggal pengiriman adalah 5 Maret, dan jumlahnya tiga puluh lima juta won.'};
+const autoSpeak=me=>S.speak==='both'||(S.speak==='me'&&me)||(S.speak==='peer'&&!me);
+function unlockAudio(){try{if(!pctx)pctx=new(window.AudioContext||window.webkitAudioContext)();if(pctx.state!=='running')pctx.resume();const b=pctx.createBuffer(1,1,22050),o=pctx.createBufferSource();o.buffer=b;o.connect(pctx.destination);o.start(0)}catch{}}
+const spoken=(t,l)=>t.replace(/₩\s?([\d,]+)/g,(m,n)=>l==='ko'?n+'원':l==='en'?n+' won':m).replace(/&/g,l==='en'?' and ':l==='ko'?' 그리고 ':' & ').replace(/\s+/g,' ').trim();
+const sentences=t=>{const p=t.match(/[^.!?。！？\n]+[.!?。！？]*/g)||[t],o=[];let c='';for(const x of p){if((c+x).length>180&&c){o.push(c);c=x}else c+=x}if(c.trim())o.push(c);return o.map(x=>x.trim()).filter(Boolean)};
+async function geminiTTS(text,lang){
+ const ck=[lang,S.voice,S.style,S.pace,S.ttsModel,text].join('|');if(TC.has(ck))return TC.get(ck);
+ const key=keyOf('gemini');if(!key)throw new Error('Gemini API 키가 없습니다');if(!pctx)unlockAudio();
+ const L=LG[lang][2],prompt=`Read the following ${L} text aloud exactly as written, in ${STY[S.style]||STY.business}, at ${PACE[S.pace]||PACE.normal}. Use native ${ACC[lang]||L} pronunciation, accent and natural intonation; pronounce numbers, units and proper nouns as a native speaker would. Do not add, omit or explain anything.\n\nText: ${text}`;
+ const body={contents:[{parts:[{text:prompt}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.voice||'Kore'}}}}},
+  url=`${(S.prov==='gemini'?S.base:DEF.gemini.base).replace(/\/$/,'')}/v1beta/models/${encodeURIComponent(S.ttsModel)}:generateContent`;
+ for(let a=0;a<2;a++){                                                    // 모델이 가끔 오디오 대신 텍스트를 내놓으면 1회 재시도
+  let res;try{res=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},body:JSON.stringify(body)})}catch{throw new Error('NET')}
+  if(!res.ok){const tx=await res.text();let m='';try{m=JSON.parse(tx).error.message||''}catch{}throw new Error(res.status===429?'음성 생성 한도 초과':res.status===404?'음성 모델명을 확인하세요':'음성 오류 '+res.status+(m?' · '+m.slice(0,60):''))}
+  const j=await res.json(),p=(((j.candidates||[])[0]||{}).content&&(j.candidates[0].content.parts||[])||[]).find(x=>x.inlineData);
+  if(p){const bin=atob(p.inlineData.data),n=bin.length>>1,rate=+((/rate=(\d+)/.exec(p.inlineData.mimeType||'')||[0,24000])[1]),buf=pctx.createBuffer(1,n,rate),ch=buf.getChannelData(0);
+   for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|bin.charCodeAt(2*i+1)<<8;if(v>32767)v-=65536;ch[i]=v/32768}
+   TC.set(ck,buf);if(TC.size>40)TC.delete(TC.keys().next().value);return buf}}
+ throw new Error('음성 데이터를 받지 못했습니다')}
+const playBuf=buf=>new Promise(ok=>{const o=pctx.createBufferSource();o.buffer=buf;o.connect(pctx.destination);curSrc=o;o.onended=ok;o.start()});
+let VO=[];const loadVoices=()=>{VO=window.speechSynthesis?speechSynthesis.getVoices():[]};
+if(window.speechSynthesis){loadVoices();speechSynthesis.addEventListener&&speechSynthesis.addEventListener('voiceschanged',loadVoices)}
+function bestVoice(lang){const lc=LG[lang][1].toLowerCase(),nl=v=>v.lang.toLowerCase().replace('_','-');   // 기기에서 가장 자연스러운 음성 선택
+ const sc=v=>(nl(v)===lc?4:0)+(/premium|enhanced|neural|natural|online|siri/i.test(v.name)?6:0)+(/google/i.test(v.name)?3:0)+(v.localService?0:1)-(/compact|novelty|espeak/i.test(v.name)?5:0);
+ return VO.filter(v=>nl(v).startsWith(lc.slice(0,2))).sort((a,b)=>sc(b)-sc(a))[0]||null}
+const deviceSpeak=(text,lang)=>new Promise(ok=>{if(!window.speechSynthesis)return ok();const parts=sentences(text);let i=0;
+ const next=()=>{if(i>=parts.length)return ok();const u=new SpeechSynthesisUtterance(parts[i++]);u.lang=LG[lang][1];const v=bestVoice(lang);if(v)u.voice=v;u.rate=S.pace==='slow'?.88:S.pace==='fast'?1.12:.98;u.onend=u.onerror=next;speechSynthesis.speak(u)};
+ speechSynthesis.cancel();next()});
+function stopSpeak(){ttsGen++;speaking=false;try{curSrc&&curSrc.stop()}catch{}curSrc=null;try{speechSynthesis.cancel()}catch{}setTimeout(()=>muted=false,300)}
+async function speak(text,lang){
+ text=spoken((text||'').trim(),lang);if(!text||text[0]==='[')return;
+ stopSpeak();const gen=++ttsGen;unlockAudio();muted=true;speaking=true;let done=0;const parts=sentences(text);
+ try{
+  if(S.engine!=='device'&&keyOf('gemini')){
+   try{const pr=[],get=i=>i>=parts.length?null:pr[i]||(pr[i]=geminiTTS(parts[i],lang),pr[i].catch(()=>{}),pr[i]);
+    for(let i=0;i<parts.length;i++){get(i+1);const b=await get(i);if(gen!==ttsGen)return;await playBuf(b);if(gen!==ttsGen)return;done=i+1}
+    return}
+   catch(e){if(gen!==ttsGen)return;const m=e.message==='NET'?'음성 서버에 연결하지 못했습니다':e.message;
+    if(S.engine==='gemini'){toast(m);return}toast('고품질 음성을 쓸 수 없어 기기 음성으로 읽습니다 ('+m+')')}}
+  await deviceSpeak(parts.slice(done).join(' '),lang)
+ }finally{if(gen===ttsGen){speaking=false;setTimeout(()=>{if(gen===ttsGen)muted=false},700)}}}
 async function interpret(who,src,conf,t0,el0){
  src=src.replace(/<\/?\s*(utterance|context|review)[^>]*>/gi,'').trim();if(!src)return;
  const me=who==='me',sl=me?S.my:S.peer,tl=me?S.peer:S.my,pairs=me?G():G().map(([a,b])=>[b,a]);
@@ -233,7 +286,7 @@ async function interpret(who,src,conf,t0,el0){
     if(r2&&r2.text){const i2=check(src,r2.text,pairs,sl,tl);if(i2.length<=is.length){r={...r,text:r2.text};is=i2}}}
    t.tgt=r.text;t.ms=r.ttft;t.warns.push(...is);t.bad=is.length>0;
    if(!is.length&&S.my!==S.peer){hist.push({w:me?'나':'상대',s:src,t:r.text});while(hist.length>Math.max(0,+S.ctx||0))hist.shift()}   // 검증 통과한 번역만 문맥에 반영
-   if(S.speak&&me&&!is.length)speak(r.text,tl)}
+   if(!is.length&&autoSpeak(me))speak(r.text,tl)}
  }catch(e){t.tgt='[번역 실패]';t.bad=t.failed=true;t.warns.push(e.message==='NET'||e.name==='TypeError'?NETMSG:(e.message||'알 수 없는 오류'))}
  setState(t.failed?'err':active?'listen':'idle');paint(el,t)}
 /* ---------- 음성인식 ---------- */
@@ -241,7 +294,7 @@ const STX={idle:'대기',listen:'● 듣는 중',work:'번역 중…',err:'⚠ �
 function setState(k){const e=$('#st');e.dataset.s=k;e.textContent=STX[k]}
 function setMic(w){for(const[id,v]of[['bm','me'],['bp','peer']]){const e=$('#'+id);e.classList.toggle('on',w===v);e.setAttribute('aria-pressed',w===v)}setState(w?'listen':'idle')}
 function stopListen(){const r=rec;rec=null;active=null;try{r&&r.stop()}catch{}setMic(null);showLive('','');try{wl&&wl.release()}catch{}wl=null}
-function listen(who){
+function listen(who){unlockAudio();
  if(autoOn)autoStop();
  if(active===who)return stopListen();if(active)stopListen();
  if(!SR)return toast('이 브라우저는 음성인식을 지원하지 않습니다. “자동 통역”(Gemini) 또는 “텍스트로 입력”을 사용하세요.');
@@ -303,11 +356,11 @@ async function autoInterp(b64){
    if(is.length){t.warns.push('자동 재번역 수행됨');const sy=sysP(sl,tl,pr),us=`${cx}<utterance lang="${sl}">\n${p.src}\n</utterance>\n<review>\nPrevious translation: ${p.tgt}\nAutomatic checker found:\n${is.map(x=>'- '+x).join('\n')}\nRetranslate faithfully, fixing these exactly. Output only the translation.\n</review>`;
     const r2=await gemini(sy,us).catch(()=>null);if(r2&&r2.text){const i2=check(p.src,r2.text,pr,sl,tl);if(i2.length<=is.length){t.tgt=r2.text;is=i2}}}
    t.warns.push(...is);t.bad=is.length>0;
-   if(!is.length){hist.push({w:me?'나':'상대',s:p.src,t:t.tgt});while(hist.length>Math.max(0,+S.ctx||0))hist.shift();if(S.speak&&me)speak(t.tgt,tl)}}
+   if(!is.length){hist.push({w:me?'나':'상대',s:p.src,t:t.tgt});while(hist.length>Math.max(0,+S.ctx||0))hist.shift();if(autoSpeak(me))speak(t.tgt,tl)}}
   paint(el,t)}
  catch(e){const m=e.message==='NET'?NETMSG:(e.message||'알 수 없는 오류');if(t){t.tgt='[번역 실패]';t.bad=true;t.warns.push(m);t.failed=!!t.src;paint(el,t)}else toast(m);setState('err');return}
  setState(autoOn?'listen':'idle')}
-async function autoStart(){
+async function autoStart(){unlockAudio();
  if(S.prov!=='gemini')return toast('자동 통역은 Gemini 공급자에서 지원됩니다 (⚙ 설정에서 변경)');
  if(!getKey()){toast('먼저 설정에서 API 키를 입력하세요');return openCfg()}
  stopListen();
@@ -339,11 +392,11 @@ function pvUI(){const p=$('#pv').value,o=p==='gemini'?'claude':'gemini';
  $('#kh').textContent=p==='gemini'?'aistudio.google.com/apikey 에서 발급 · Google Cloud에서 키에 “웹사이트 제한(Referrer)”을 걸어 두세요 · 무료 등급은 입력 내용이 Google 제품 개선에 사용될 수 있으니 업무 기밀은 유료 등급 사용을 권장합니다':'console.anthropic.com 에서 발급';
  $('#ml2').replaceChildren(...DEF[p].list.map(v=>h('option',{value:v})))}
 $('#pv').onchange=pvUI;
-function openCfg(){$('#pv').value=S.prov;$('#bu').value=S.base;$('#md').value=S.model;$('#tn').value=S.tone;$('#dm').value=S.domain;$('#gl').value=S.gloss;$('#cx').value=S.ctx;$('#sp').checked=S.speak;pvUI();$('#dlg').showModal()}
+function openCfg(){$('#pv').value=S.prov;$('#bu').value=S.base;$('#md').value=S.model;$('#tn').value=S.tone;$('#dm').value=S.domain;$('#gl').value=S.gloss;$('#cx').value=S.ctx;$('#sp').value=S.speak;$('#te').value=S.engine;$('#tv').value=S.voice;$('#ts').value=S.style;$('#tp').value=S.pace;$('#tmd').value=S.ttsModel;pvUI();$('#dlg').showModal()}
 $('#sv').onclick=e=>{const b=$('#bu').value.trim(),k0=$('#k').value.trim();
  if(!/^https:\/\//.test(b)){e.preventDefault();toast('API 주소는 https:// 로 시작해야 합니다');return}
  if(k0&&!/^[\x21-\x7e]+$/.test(k0)){e.preventDefault();toast('API 키에 공백·한글·특수문자가 섞여 있습니다. 다시 붙여넣어 주세요');return}
- Object.assign(S,{prov:$('#pv').value,base:b,model:$('#md').value.trim()||DEF[$('#pv').value].model,tone:$('#tn').value,domain:$('#dm').value.trim()||'General business meeting',gloss:$('#gl').value,ctx:+$('#cx').value||0,speak:$('#sp').checked});saveS();
+ Object.assign(S,{prov:$('#pv').value,base:b,model:$('#md').value.trim()||DEF[$('#pv').value].model,tone:$('#tn').value,domain:$('#dm').value.trim()||'General business meeting',gloss:$('#gl').value,ctx:+$('#cx').value||0,speak:$('#sp').value,engine:$('#te').value,voice:$('#tv').value,style:$('#ts').value,pace:$('#tp').value,ttsModel:$('#tmd').value.trim()||'gemini-2.5-flash-preview-tts'});saveS();
  const k=$('#k').value.trim(),P=S.prov;sto(sessionStorage,KN(P),null);sto(localStorage,KN(P),null);if(k)sto($('#rk').checked?localStorage:sessionStorage,KN(P),k);useTemp=useThink=useTmp=useSys=true;toast('저장됨');emOk()};
 $('#ck').onclick=()=>{const P=$('#pv').value;sto(sessionStorage,KN(P),null);sto(localStorage,KN(P),null);$('#k').value='';toast('API 키를 삭제했습니다')};
 $('#cl').onclick=()=>{if(!confirm('화면의 대화와 문맥을 모두 지울까요?'))return;turns=[];hist=[];log.replaceChildren();toast('대화를 지웠습니다')};
@@ -361,11 +414,12 @@ async function diag(){$('#dgo').textContent='확인 중…';const o=[],p=$('#pv'
  if(o.some(x=>x.startsWith('✔ API 키')))try{const r=await llm('Translate the user text into English. Output only the translation.','안녕하세요, 납기는 3월 5일입니다.');o.push('✔ 번역 테스트 성공(저장된 설정 기준): '+r.text)}catch(e){o.push('✘ 번역 테스트 실패(저장된 설정 기준): '+(e.message==='NET'?NETMSG:e.message))}
  const d=$('#dgo');d.textContent='';o.forEach(x=>d.append(h('div',{class:x[0]==='✔'?'ok':x[0]==='✘'?'ng':''},x)))}
 $('#dg').onclick=diag;
+$('#tpv').onclick=()=>{Object.assign(S,{engine:$('#te').value,voice:$('#tv').value,style:$('#ts').value,pace:$('#tp').value,ttsModel:$('#tmd').value.trim()||S.ttsModel});speak(SAMPLE[S.peer]||SAMPLE.en,S.peer)};
 fill();
 $('#ml').onchange=e=>{S.my=e.target.value;saveS();lab()};$('#pl').onchange=e=>{S.peer=e.target.value;saveS();lab()};
 $('#sw').onclick=()=>{[S.my,S.peer]=[S.peer,S.my];saveS();fill();hist=[]};
 $('#ba').onclick=()=>autoOn?autoStop():autoStart();$('#bm').onclick=()=>listen('me');$('#bp').onclick=()=>listen('peer');$('#cfg').onclick=openCfg;$('#exp').onclick=exportTxt;
-const typed=w=>{const i=$('#ti'),v=i.value.trim();if(!v)return;if(!getKey()){toast('먼저 설정에서 API 키를 입력하세요');return openCfg()}i.value='';interpret(w,v,null)};
+const typed=w=>{unlockAudio();const i=$('#ti'),v=i.value.trim();if(!v)return;if(!getKey()){toast('먼저 설정에서 API 키를 입력하세요');return openCfg()}i.value='';interpret(w,v,null)};
 $('#tm').onclick=()=>typed('me');$('#tp').onclick=()=>typed('peer');$('#ti').addEventListener('keydown',e=>{if(e.key==='Enter')typed('me')});
 const emOk=()=>{const l=document.querySelector('#em li[data-s=k]');l&&l.classList.toggle('ok',!!getKey())};emOk();
 const e1=$('#e1');if(e1)e1.onclick=openCfg;
